@@ -1,0 +1,85 @@
+/**
+ * index.js
+ * Anti-Spam Mail Filter – Basic Gateway Protection
+ * Author: [Your Name]
+ * Description:
+ * This script filters incoming mail messages and blocks spam from unknown senders.
+ */
+
+import dns from "dns";
+import crypto from "crypto";
+
+// ---- CONFIGURATION ----
+const WHITELIST = ["trusted.com", "example.org"];
+const BLOCKLIST = ["spammy.biz", "phishers.net"];
+const SUSPICIOUS_PATTERNS = [
+  /free money/i,
+  /click here/i,
+  /you won a prize/i,
+  /urgent action required/i,
+  /bank account verification/i,
+];
+
+// ---- MOCK EMAIL INPUT (simulate inbound mail) ----
+const incomingMail = {
+  from: "unknown@phishers.net",
+  subject: "Urgent action required!",
+  body: "Click here to verify your account now!",
+};
+
+// ---- CORE LOGIC ----
+async function verifySenderDomain(email) {
+  const domain = email.from.split("@")[1];
+  if (!domain) return { trusted: false, reason: "Invalid sender address" };
+
+  if (WHITELIST.includes(domain)) {
+    return { trusted: true, reason: "Whitelisted domain" };
+  }
+
+  if (BLOCKLIST.includes(domain)) {
+    return { trusted: false, reason: "Domain in blocklist" };
+  }
+
+  // Try to resolve DNS for SPF/DKIM-like validation
+  try {
+    const records = await dns.promises.resolve(domain);
+    if (records && records.length > 0) {
+      return { trusted: true, reason: "Valid DNS record found" };
+    }
+  } catch (err) {
+    return { trusted: false, reason: "Domain does not resolve" };
+  }
+
+  return { trusted: false, reason: "Unknown sender domain" };
+}
+
+function detectSpamContent(email) {
+  for (const pattern of SUSPICIOUS_PATTERNS) {
+    if (pattern.test(email.subject) || pattern.test(email.body)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// ---- PROCESS INCOMING MAIL ----
+async function processMail(email) {
+  console.log(`\n🔍 Checking mail from: ${email.from}`);
+  const senderCheck = await verifySenderDomain(email);
+  const spamDetected = detectSpamContent(email);
+
+  if (!senderCheck.trusted || spamDetected) {
+    console.log("🚫 Mail blocked:");
+    console.log(`   Reason: ${senderCheck.reason}`);
+    if (spamDetected) console.log("   Spam pattern detected in content.");
+    return false;
+  }
+
+  console.log("✅ Mail accepted (trusted sender and clean content).");
+  return true;
+}
+
+// ---- EXECUTION ----
+processMail(incomingMail).then((result) => {
+  console.log(result ? "Message delivered." : "Message quarantined.");
+});
